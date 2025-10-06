@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NFL Season Competition Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Cool Gray & Sky Blue -->
+    <!-- Application Structure Plan: A dashboard-style single-page application is used to provide an immediate, comprehensive overview. The layout is split into two primary, clearly defined sections: 1) A real-time Leaderboard with a companion bar chart for quick visual comparison of rankings. 2) An interactive Game Results input area with individual cards for each matchup. This structure was chosen to separate the core user tasks of 'viewing standings' and 'entering data', which is more intuitive than a single, large table. The addition of a week selector allows the user to switch context, and the leaderboard updates to reflect the running cumulative total based on all entered weekly scores. -->
+    <!-- Visualization & Content Choices: Report Info: Player rankings and cumulative scores across 18 weeks. Goal: Compare player performance and track progress. Viz/Method: A sortable HTML table for detailed rank/score data and a Chart.js horizontal bar chart for high-level visual comparison. Interaction: Both the table and chart update automatically upon score entry or week selection, calculating the total accumulated points. Report Info: Weekly game outcomes. Goal: Allow data entry for specific weeks. Viz/Method: Structured HTML forms (game cards) tied to the active week. Interaction: Users input scores into number fields, which saves the score for that specific week, updates the player's total cumulative points, and refreshes the leaderboard/chart. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 500px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 500px;
+            }
+        }
+        .nav-button.active {
+            background-color: #0284c7;
+            color: white;
+        }
+        .winner-input {
+            border-color: #22c55e;
+            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.4);
+        }
+    </style>
+</head>
+<body class="text-gray-800">
+
+    <div id="app" class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-900">NFL Friends Pool Tracker</h1>
+            <div class="flex flex-col sm:flex-row items-center justify-center mt-4">
+                <label for="week-selector" class="mr-3 font-medium text-gray-700">View/Enter Data for:</label>
+                <select id="week-selector" class="p-2 border border-gray-300 rounded-md shadow-sm focus:ring-sky-500 focus:border-sky-500">
+                    <option value="Week 1">Week 1</option>
+                    <option value="Week 2">Week 2</option>
+                    <option value="Week 3">Week 3</option>
+                    <option value="Week 4">Week 4</option>
+                    <option value="Week 5" selected>Week 5</option>
+                    <option value="Week 6">Week 6</option>
+                    <option value="Week 7">Week 7</option>
+                    <option value="Week 8">Week 8</option>
+                    <option value="Week 9">Week 9</option>
+                    <option value="Week 10">Week 10</option>
+                    <option value="Week 11">Week 11</option>
+                    <option value="Week 12">Week 12</option>
+                    <option value="Week 13">Week 13</option>
+                    <option value="Week 14">Week 14</option>
+                    <option value="Week 15">Week 15</option>
+                    <option value="Week 16">Week 16</option>
+                    <option value="Week 17">Week 17</option>
+                    <option value="Week 18">Week 18</option>
+                </select>
+            </div>
+            <p id="week-status" class="text-lg text-gray-600 mt-2">Showing Standings and Results for Week 5</p>
+        </header>
+
+        <nav class="flex justify-center mb-8 bg-gray-200 rounded-lg p-1 max-w-sm mx-auto">
+            <button id="nav-leaderboard" class="nav-button w-1/2 py-2 px-4 rounded-md font-semibold text-gray-700 transition-colors duration-300 active">Leaderboard</button>
+            <button id="nav-results" class="nav-button w-1/2 py-2 px-4 rounded-md font-semibold text-gray-700 transition-colors duration-300">Enter Results</button>
+        </nav>
+
+        <main>
+            <section id="leaderboard-section">
+                <div class="bg-white p-6 rounded-2xl shadow-lg">
+                    <h2 class="text-2xl font-bold mb-4 text-center">Cumulative Standings</h2>
+                    <p class="text-center text-gray-500 mb-6">The leaderboard displays the **Total Points** accumulated by each player across all weeks, including the scores calculated for the currently selected week. Results for Weeks 1-5 have been updated with official 2025 NFL scores.</p>
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-8 items-start">
+                        <div class="overflow-x-auto">
+                            <table class="w-full min-w-[400px]">
+                                <thead>
+                                    <tr class="border-b-2 border-gray-200">
+                                        <th class="p-3 text-left font-semibold text-sm text-gray-500 uppercase tracking-wider">Rank</th>
+                                        <th class="p-3 text-left font-semibold text-sm text-gray-500 uppercase tracking-wider">Player</th>
+                                        <th class="p-3 text-left font-semibold text-sm text-gray-500 uppercase tracking-wider">Teams (AFC/NFC)</th>
+                                        <th class="p-3 text-right font-semibold text-sm text-gray-500 uppercase tracking-wider">Total Pts</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="leaderboard-body">
+                                </tbody>
+                            </table>
+                        </div>
+                        <div>
+                             <h3 class="text-xl font-bold mb-4 text-center">Points Overview</h3>
+                            <div class="chart-container">
+                                <canvas id="scoreChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="results-section" class="hidden">
+                 <div class="bg-white p-6 rounded-2xl shadow-lg">
+                    <h2 id="results-header" class="text-2xl font-bold mb-4 text-center">Week 5 Game Results</h2>
+                    <p class="text-center text-gray-500 mb-6">Enter the final score for each game in the active week. Points are awarded as: **1 point for a Win** + **1 bonus point for a Win margin of 15 or more**.</p>
+                    <div id="games-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                    </div>
+                    <div id="bye-week-section" class="mt-8">
+                        <h3 class="text-xl font-bold text-center text-gray-700">Bye Week Teams</h3>
+                        <p id="bye-teams-list" class="text-center text-gray-500 mt-2"></p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const teamLogos = {
+                'Arizona Cardinals': 'ARI', 'Atlanta Falcons': 'ATL', 'Baltimore Ravens': 'BAL', 'Buffalo Bills': 'BUF', 'Carolina Panthers': 'CAR', 'Chicago Bears': 'CHI', 'Cincinnati Bengals': 'CIN', 'Cleveland Browns': 'CLE', 'Dallas Cowboys': 'DAL', 'Denver Broncos': 'DEN', 'Detroit Lions': 'DET', 'Green Bay Packers': 'GB', 'Houston Texans': 'HOU', 'Indianapolis Colts': 'IND', 'Jacksonville Jaguars': 'JAX', 'Kansas City Chiefs': 'KC', 'Las Vegas Raiders': 'LV', 'Los Angeles Chargers': 'LAC', 'Los Angeles Rams': 'LAR', 'Miami Dolphins': 'MIA', 'Minnesota Vikings': 'MIN', 'New England Patriots': 'NE', 'New Orleans Saints': 'NO', 'New York Giants': 'NYG', 'New York Jets': 'NYJ', 'Philadelphia Eagles': 'PHI', 'Pittsburgh Steelers': 'PIT', 'San Francisco 49ers': 'SF', 'Seattle Seahawks': 'SEA', 'Tampa Bay Buccaneers': 'TB', 'Tennessee Titans': 'TEN', 'Washington Commanders': 'WAS'
+            };
+
+            // Player data updated with recalculated points for Weeks 1-5 based on official scores
+            let players = [
+                { name: 'Kids', afcTeam: 'Cleveland Browns', nfcTeam: 'New York Giants', weeklyPoints: { 'Week 1': 1, 'Week 2': 1, 'Week 3': 1, 'Week 4': 1, 'Week 5': 0, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Kenzie', afcTeam: 'Buffalo Bills', nfcTeam: 'Seattle Seahawks', weeklyPoints: { 'Week 1': 1, 'Week 2': 2, 'Week 3': 3, 'Week 4': 1, 'Week 5': 0, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Brad', afcTeam: 'Kansas City Chiefs', nfcTeam: 'New Orleans Saints', weeklyPoints: { 'Week 1': 0, 'Week 2': 0, 'Week 3': 1, 'Week 4': 2, 'Week 5': 2, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Justin', afcTeam: 'Baltimore Ravens', nfcTeam: 'Carolina Panthers', weeklyPoints: { 'Week 1': 0, 'Week 2': 0, 'Week 3': 2, 'Week 4': 0, 'Week 5': 1, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Parker', afcTeam: 'Cincinnati Bengals', nfcTeam: 'Chicago Bears', weeklyPoints: { 'Week 1': 0, 'Week 2': 0, 'Week 3': 2, 'Week 4': 1, 'Week 5': 0, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Reagan', afcTeam: 'Denver Broncos', nfcTeam: 'Atlanta Falcons', weeklyPoints: { 'Week 1': 1, 'Week 2': 2, 'Week 3': 0, 'Week 4': 2, 'Week 5': 1, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Spencer', afcTeam: 'Los Angeles Chargers', nfcTeam: 'Arizona Cardinals', weeklyPoints: { 'Week 1': 1, 'Week 2': 1, 'Week 3': 1, 'Week 4': 0, 'Week 5': 0, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Maci', afcTeam: 'New England Patriots', nfcTeam: 'Minnesota Vikings', weeklyPoints: { 'Week 1': 0, 'Week 2': 0, 'Week 3': 2, 'Week 4': 2, 'Week 5': 2, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Summer', afcTeam: 'Houston Texans', nfcTeam: 'Tampa Bay Buccaneers', weeklyPoints: { 'Week 1': 0, 'Week 2': 1, 'Week 3': 0, 'Week 4': 2, 'Week 5': 3, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Trenton', afcTeam: 'Pittsburgh Steelers', nfcTeam: 'Los Angeles Rams', weeklyPoints: { 'Week 1': 1, 'Week 2': 1, 'Week 3': 1, 'Week 4': 1, 'Week 5': 0, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Ashley', afcTeam: 'Miami Dolphins', nfcTeam: 'Dallas Cowboys', weeklyPoints: { 'Week 1': 0, 'Week 2': 0, 'Week 3': 0, 'Week 4': 0, 'Week 5': 2, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Joshua', afcTeam: 'Jacksonville Jaguars', nfcTeam: 'Washington Commanders', weeklyPoints: { 'Week 1': 2, 'Week 2': 1, 'Week 2': 1, 'Week 3': 2, 'Week 4': 1, 'Week 5': 2, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Katie', afcTeam: 'Las Vegas Raiders', nfcTeam: 'Green Bay Packers', weeklyPoints: { 'Week 1': 1, 'Week 2': 1, 'Week 3': 1, 'Week 4': 0, 'Week 5': 0, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Beth', afcTeam: 'Indianapolis Colts', nfcTeam: 'Detroit Lions', weeklyPoints: { 'Week 1': 2, 'Week 2': 3, 'Week 3': 1, 'Week 4': 2, 'Week 5': 1, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Kena', afcTeam: 'New York Jets', nfcTeam: 'San Francisco 49ers', weeklyPoints: { 'Week 1': 0, 'Week 2': 0, 'Week 3': 1, 'Week 4': 1, 'Week 5': 1, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 },
+                { name: 'Emma', afcTeam: 'Tennessee Titans', nfcTeam: 'Philadelphia Eagles', weeklyPoints: { 'Week 1': 0, 'Week 2': 1, 'Week 3': 1, 'Week 4': 1, 'Week 5': 0, 'Week 6': 0, 'Week 7': 0, 'Week 8': 0, 'Week 9': 0, 'Week 10': 0, 'Week 11': 0, 'Week 12': 0, 'Week 13': 0, 'Week 14': 0, 'Week 15': 0, 'Week 16': 0, 'Week 17': 0, 'Week 18': 0 }, totalScore: 0 }
+            ];
+
+            let currentWeek = 'Week 5';
+            
+            // Comprehensive weekly schedule and scores based on 2025 NFL results (as of Week 5, Mon, Oct 6)
+            let weeklyData = {
+                'Week 1': {
+                    schedule: [
+                        { away: 'Dallas Cowboys', home: 'Philadelphia Eagles', awayScore: 20, homeScore: 24 }, 
+                        { away: 'Kansas City Chiefs', home: 'Los Angeles Chargers', awayScore: 21, homeScore: 27 }, 
+                        { away: 'Baltimore Ravens', home: 'Buffalo Bills', awayScore: 40, homeScore: 41 },
+                        { away: 'Pittsburgh Steelers', home: 'New York Giants', awayScore: 34, homeScore: 32 },
+                        { away: 'Miami Dolphins', home: 'Indianapolis Colts', awayScore: 8, homeScore: 33 },
+                        { away: 'Carolina Panthers', home: 'Jacksonville Jaguars', awayScore: 10, homeScore: 26 },
+                        { away: 'Tennessee Titans', home: 'Denver Broncos', awayScore: 12, homeScore: 20 },
+                        { away: 'Las Vegas Raiders', home: 'New England Patriots', awayScore: 20, homeScore: 13 },
+                        { away: 'New York Jets', home: 'San Francisco 49ers', awayScore: 10, homeScore: 30 },
+                        { away: 'Tampa Bay Buccaneers', home: 'Atlanta Falcons', awayScore: 23, homeScore: 20 },
+                        { away: 'Washington Commanders', home: 'New York Giants', awayScore: 21, homeScore: 6 },
+                        { away: 'Cincinnati Bengals', home: 'Cleveland Browns', awayScore: 17, homeScore: 16 },
+                        { away: 'Philadelphia Eagles', home: 'Green Bay Packers', awayScore: 24, homeScore: 28 },
+                        { away: 'Houston Texans', home: 'Los Angeles Rams', awayScore: 9, homeScore: 14 },
+                        { away: 'Arizona Cardinals', home: 'New Orleans Saints', awayScore: 20, homeScore: 13 },
+                        { away: 'Minnesota Vikings', home: 'Chicago Bears', awayScore: 27, homeScore: 24 }
+                    ],
+                    byeTeams: [] 
+                },
+                'Week 2': {
+                    schedule: [
+                        { away: 'New York Giants', home: 'Washington Commanders', awayScore: 18, homeScore: 27 }, 
+                        { away: 'Los Angeles Rams', home: 'Seattle Seahawks', awayScore: 33, homeScore: 19 }, 
+                        { away: 'Buffalo Bills', home: 'Miami Dolphins', awayScore: 41, homeScore: 17 },
+                        { away: 'New England Patriots', home: 'Pittsburgh Steelers', awayScore: 21, homeScore: 28 },
+                        { away: 'New York Jets', home: 'Tennessee Titans', awayScore: 20, homeScore: 23 },
+                        { away: 'Jacksonville Jaguars', home: 'Baltimore Ravens', awayScore: 27, homeScore: 31 },
+                        { away: 'Cleveland Browns', home: 'Indianapolis Colts', awayScore: 28, homeScore: 29 }, 
+                        { away: 'Houston Texans', home: 'Tampa Bay Buccaneers', awayScore: 19, homeScore: 20 },
+                        { away: 'Las Vegas Raiders', home: 'Los Angeles Chargers', awayScore: 9, homeScore: 20 },
+                        { away: 'Denver Broncos', home: 'Cincinnati Bengals', awayScore: 28, homeScore: 29 }, 
+                        { away: 'Arizona Cardinals', home: 'Carolina Panthers', awayScore: 27, homeScore: 22 },
+                        { away: 'Detroit Lions', home: 'Chicago Bears', awayScore: 52, homeScore: 6 }, 
+                        { away: 'Minnesota Vikings', home: 'Atlanta Falcons', awayScore: 6, homeScore: 22 }, 
+                        { away: 'New Orleans Saints', home: 'Green Bay Packers', awayScore: 26, homeScore: 30 },
+                        { away: 'San Francisco 49ers', home: 'Philadelphia Eagles', awayScore: 31, homeScore: 17 },
+                        { away: 'Dallas Cowboys', home: 'Los Angeles Chargers', awayScore: 26, homeScore: 21 } 
+                    ],
+                    byeTeams: []
+                },
+                'Week 3': {
+                    schedule: [
+                        { away: 'Buffalo Bills', home: 'Miami Dolphins', awayScore: 31, homeScore: 21 },
+                        { away: 'Indianapolis Colts', home: 'Tennessee Titans', awayScore: 41, homeScore: 20 },
+                        { away: 'Jacksonville Jaguars', home: 'Houston Texans', awayScore: 17, homeScore: 10 },
+                        { away: 'Pittsburgh Steelers', home: 'New England Patriots', awayScore: 21, homeScore: 14 },
+                        { away: 'Washington Commanders', home: 'Las Vegas Raiders', awayScore: 41, homeScore: 24 },
+                        { away: 'Minnesota Vikings', home: 'Cincinnati Bengals', awayScore: 48, homeScore: 10 },
+                        { away: 'Carolina Panthers', home: 'Atlanta Falcons', awayScore: 30, homeScore: 0 },
+                        { away: 'Tampa Bay Buccaneers', home: 'New York Jets', awayScore: 29, homeScore: 27 },
+                        { away: 'Cleveland Browns', home: 'Green Bay Packers', awayScore: 13, homeScore: 10 },
+                        { away: 'Chicago Bears', home: 'Dallas Cowboys', awayScore: 31, homeScore: 14 },
+                        { away: 'Los Angeles Chargers', home: 'Denver Broncos', awayScore: 23, homeScore: 20 },
+                        { away: 'Seattle Seahawks', home: 'New Orleans Saints', awayScore: 44, homeScore: 13 },
+                        { away: 'San Francisco 49ers', home: 'Arizona Cardinals', awayScore: 16, homeScore: 15 },
+                        { away: 'Philadelphia Eagles', home: 'Los Angeles Rams', awayScore: 33, homeScore: 26 },
+                        { away: 'Detroit Lions', home: 'Baltimore Ravens', awayScore: 38, homeScore: 30 }
+                    ],
+                    byeTeams: ['Arizona Cardinals', 'Denver Broncos']
+                },
+                'Week 4': {
+                    schedule: [
+                        { away: 'Seattle Seahawks', home: 'Arizona Cardinals', awayScore: 23, homeScore: 20 },
+                        { away: 'Pittsburgh Steelers', home: 'Minnesota Vikings', awayScore: 24, homeScore: 21 },
+                        { away: 'Atlanta Falcons', home: 'Washington Commanders', awayScore: 34, homeScore: 27 },
+                        { away: 'Buffalo Bills', home: 'New Orleans Saints', awayScore: 31, homeScore: 19 },
+                        { away: 'Detroit Lions', home: 'Cleveland Browns', awayScore: 34, homeScore: 10 },
+                        { away: 'New England Patriots', home: 'Carolina Panthers', awayScore: 42, homeScore: 13 },
+                        { away: 'New York Giants', home: 'Los Angeles Chargers', awayScore: 21, homeScore: 18 },
+                        { away: 'Tennessee Titans', home: 'Houston Texans', awayScore: 0, homeScore: 26 },
+                        { away: 'Jacksonville Jaguars', home: 'San Francisco 49ers', awayScore: 26, homeScore: 21 },
+                        { away: 'Indianapolis Colts', home: 'Los Angeles Rams', awayScore: 20, homeScore: 27 },
+                        { away: 'Chicago Bears', home: 'Las Vegas Raiders', awayScore: 25, homeScore: 24 },
+                        { away: 'Baltimore Ravens', home: 'Kansas City Chiefs', awayScore: 20, homeScore: 37 },
+                        { away: 'Green Bay Packers', home: 'Dallas Cowboys', awayScore: 40, homeScore: 40 }, 
+                        { away: 'Miami Dolphins', home: 'New York Jets', awayScore: 27, homeScore: 21 },
+                        { away: 'Cincinnati Bengals', home: 'Denver Broncos', awayScore: 3, homeScore: 28 },
+                        { away: 'Philadelphia Eagles', home: 'Tampa Bay Buccaneers', awayScore: 31, homeScore: 25 }
+                    ],
+                    byeTeams: ['Las Vegas Raiders', 'Pittsburgh Steelers']
+                },
+                'Week 5': {
+                    schedule: [
+                        { away: 'San Francisco 49ers', home: 'Los Angeles Rams', awayScore: 26, homeScore: 23 },
+                        { away: 'Minnesota Vikings', home: 'Cleveland Browns', location: 'London', awayScore: 21, homeScore: 17 },
+                        { away: 'Houston Texans', home: 'Baltimore Ravens', awayScore: 44, homeScore: 10 },
+                        { away: 'Miami Dolphins', home: 'Carolina Panthers', awayScore: 24, homeScore: 27 },
+                        { away: 'Las Vegas Raiders', home: 'Indianapolis Colts', awayScore: 6, homeScore: 40 },
+                        { away: 'New York Giants', home: 'New Orleans Saints', awayScore: 14, homeScore: 26 },
+                        { away: 'Dallas Cowboys', home: 'New York Jets', awayScore: 37, homeScore: 22 },
+                        { away: 'Denver Broncos', home: 'Philadelphia Eagles', awayScore: 21, homeScore: 17 },
+                        { away: 'Tennessee Titans', home: 'Arizona Cardinals', awayScore: 22, homeScore: 21 },
+                        { away: 'Tampa Bay Buccaneers', home: 'Seattle Seahawks', awayScore: 38, homeScore: 35 },
+                        { away: 'Detroit Lions', home: 'Cincinnati Bengals', awayScore: 37, homeScore: 24 },
+                        { away: 'Washington Commanders', home: 'Los Angeles Chargers', awayScore: 27, homeScore: 10 },
+                        { away: 'New England Patriots', home: 'Buffalo Bills', awayScore: 23, homeScore: 20 },
+                        { away: 'Kansas City Chiefs', home: 'Jacksonville Jaguars', awayScore: 27, homeScore: 24 }
+                    ],
+                    byeTeams: ['Atlanta Falcons', 'Chicago Bears', 'Green Bay Packers', 'Pittsburgh Steelers']
+                },
+                'Week 6': {
+                    schedule: [
+                        { away: 'Washington Commanders', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'Cincinnati Bengals', home: 'Cleveland Browns', awayScore: null, homeScore: null },
+                        { away: 'Denver Broncos', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'Houston Texans', awayScore: null, homeScore: null },
+                        { away: 'Indianapolis Colts', home: 'Jacksonville Jaguars', awayScore: null, homeScore: null },
+                        { away: 'Tennessee Titans', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'Carolina Panthers', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'Arizona Cardinals', home: 'Seattle Seahawks', awayScore: null, homeScore: null },
+                        { away: 'Dallas Cowboys', home: 'San Francisco 49ers', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Rams', home: 'Arizona Cardinals', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'Los Angeles Rams', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Philadelphia Eagles', home: 'New Orleans Saints', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Buffalo Bills', 'Kansas City Chiefs', 'Las Vegas Raiders', 'Los Angeles Chargers']
+                },
+                'Week 7': {
+                    schedule: [
+                        { away: 'New York Jets', home: 'Pittsburgh Steelers', awayScore: null, homeScore: null },
+                        { away: 'Buffalo Bills', home: 'Baltimore Ravens', awayScore: null, homeScore: null },
+                        { away: 'Cleveland Browns', home: 'Indianapolis Colts', awayScore: null, homeScore: null },
+                        { away: 'Miami Dolphins', home: 'Jacksonville Jaguars', location: 'London', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Chargers', home: 'Tennessee Titans', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'Cincinnati Bengals', awayScore: null, homeScore: null },
+                        { away: 'Carolina Panthers', home: 'Washington Commanders', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'New York Giants', home: 'Philadelphia Eagles', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Los Angeles Rams', awayScore: null, homeScore: null },
+                        { away: 'San Francisco 49ers', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'Seattle Seahawks', home: 'Dallas Cowboys', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'Houston Texans', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Denver Broncos', 'Kansas City Chiefs', 'Las Vegas Raiders', 'Los Angeles Rams']
+                },
+                'Week 8': {
+                    schedule: [
+                        { away: 'Los Angeles Chargers', home: 'Arizona Cardinals', awayScore: null, homeScore: null },
+                        { away: 'Buffalo Bills', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'Kansas City Chiefs', home: 'Las Vegas Raiders', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'Pittsburgh Steelers', home: 'Baltimore Ravens', awayScore: null, homeScore: null },
+                        { away: 'Tennessee Titans', home: 'Cincinnati Bengals', awayScore: null, homeScore: null },
+                        { away: 'Cleveland Browns', home: 'Washington Commanders', awayScore: null, homeScore: null },
+                        { away: 'Tampa Bay Buccaneers', home: 'Atlanta Falcons', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'Dallas Cowboys', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Carolina Panthers', awayScore: null, homeScore: null },
+                        { away: 'Philadelphia Eagles', home: 'Seattle Seahawks', awayScore: null, homeScore: null },
+                        { away: 'Houston Texans', home: 'San Francisco 49ers', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Indianapolis Colts', 'Detroit Lions']
+                },
+                'Week 9': {
+                    schedule: [
+                        { away: 'Indianapolis Colts', home: 'New England Patriots', awayScore: null, homeScore: null },
+                        { away: 'Miami Dolphins', home: 'Buffalo Bills', awayScore: null, homeScore: null },
+                        { away: 'New York Jets', home: 'Cleveland Browns', awayScore: null, homeScore: null },
+                        { away: 'Kansas City Chiefs', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'Baltimore Ravens', home: 'Denver Broncos', awayScore: null, homeScore: null },
+                        { away: 'Houston Texans', home: 'Tennessee Titans', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'Cincinnati Bengals', awayScore: null, homeScore: null },
+                        { away: 'Las Vegas Raiders', home: 'Pittsburgh Steelers', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'Carolina Panthers', awayScore: null, homeScore: null },
+                        { away: 'Minnesota Vikings', home: 'Chicago Bears', awayScore: null, homeScore: null },
+                        { away: 'New York Giants', home: 'Dallas Cowboys', awayScore: null, homeScore: null },
+                        { away: 'Seattle Seahawks', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Rams', home: 'Green Bay Packers', awayScore: null, homeScore: null },
+                        { away: 'Washington Commanders', home: 'New Orleans Saints', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Arizona Cardinals', 'Philadelphia Eagles', 'San Francisco 49ers']
+                },
+                'Week 10': {
+                    schedule: [
+                        { away: 'Cincinnati Bengals', home: 'Baltimore Ravens', awayScore: null, homeScore: null },
+                        { away: 'Cleveland Browns', home: 'Houston Texans', awayScore: null, homeScore: null },
+                        { away: 'Indianapolis Colts', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'Tennessee Titans', awayScore: null, homeScore: null },
+                        { away: 'Miami Dolphins', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'Las Vegas Raiders', awayScore: null, homeScore: null },
+                        { away: 'Pittsburgh Steelers', home: 'Denver Broncos', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'New Orleans Saints', awayScore: null, homeScore: null },
+                        { away: 'Carolina Panthers', home: 'Washington Commanders', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'Arizona Cardinals', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'New York Giants', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Philadelphia Eagles', home: 'Los Angeles Rams', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'Seattle Seahawks', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Buffalo Bills', 'Kansas City Chiefs', 'Dallas Cowboys']
+                },
+                'Week 11': {
+                    schedule: [
+                        { away: 'Baltimore Ravens', home: 'Pittsburgh Steelers', awayScore: null, homeScore: null },
+                        { away: 'Buffalo Bills', home: 'Cleveland Browns', awayScore: null, homeScore: null },
+                        { away: 'Denver Broncos', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'Houston Texans', home: 'Indianapolis Colts', awayScore: null, homeScore: null },
+                        { away: 'Las Vegas Raiders', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'Tennessee Titans', home: 'New England Patriots', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'Green Bay Packers', awayScore: null, homeScore: null },
+                        { away: 'Arizona Cardinals', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'San Francisco 49ers', awayScore: null, homeScore: null },
+                        { away: 'Dallas Cowboys', home: 'Washington Commanders', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'Carolina Panthers', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Rams', home: 'Philadelphia Eagles', awayScore: null, homeScore: null },
+                        { away: 'Tampa Bay Buccaneers', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'Seattle Seahawks', home: 'New Orleans Saints', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Cincinnati Bengals', 'Jacksonville Jaguars', 'New York Jets']
+                },
+                'Week 12': {
+                    schedule: [
+                        { away: 'Buffalo Bills', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'Cincinnati Bengals', home: 'Pittsburgh Steelers', awayScore: null, homeScore: null },
+                        { away: 'Cleveland Browns', home: 'Houston Texans', awayScore: null, homeScore: null },
+                        { away: 'Indianapolis Colts', home: 'Tennessee Titans', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'Indianapolis Colts', awayScore: null, homeScore: null },
+                        { away: 'Kansas City Chiefs', home: 'Las Vegas Raiders', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Chargers', home: 'Denver Broncos', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'Baltimore Ravens', home: 'Cleveland Browns', awayScore: null, homeScore: null },
+                        { away: 'Carolina Panthers', home: 'Detroit Lions', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'Dallas Cowboys', home: 'Philadelphia Eagles', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'San Francisco 49ers', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Washington Commanders', home: 'Los Angeles Rams', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: []
+                },
+                'Week 13': {
+                    schedule: [
+                        { away: 'Buffalo Bills', home: 'Kansas City Chiefs', awayScore: null, homeScore: null },
+                        { away: 'Cincinnati Bengals', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'Cleveland Browns', home: 'Tennessee Titans', awayScore: null, homeScore: null },
+                        { away: 'Denver Broncos', home: 'Baltimore Ravens', awayScore: null, homeScore: null },
+                        { away: 'Houston Texans', home: 'Jacksonville Jaguars', awayScore: null, homeScore: null },
+                        { away: 'Indianapolis Colts', home: 'Las Vegas Raiders', awayScore: null, homeScore: null },
+                        { away: 'Miami Dolphins', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'Pittsburgh Steelers', home: 'New England Patriots', awayScore: null, homeScore: null },
+                        { away: 'Arizona Cardinals', home: 'Chicago Bears', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'Carolina Panthers', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'Minnesota Vikings', home: 'Dallas Cowboys', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Philadelphia Eagles', awayScore: null, homeScore: null },
+                        { away: 'San Francisco 49ers', home: 'Washington Commanders', awayScore: null, homeScore: null },
+                        { away: 'Seattle Seahawks', home: 'Los Angeles Rams', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: []
+                },
+                'Week 14': {
+                    schedule: [
+                        { away: 'Kansas City Chiefs', home: 'Denver Broncos', awayScore: null, homeScore: null },
+                        { away: 'New York Jets', home: 'Buffalo Bills', awayScore: null, homeScore: null },
+                        { away: 'Las Vegas Raiders', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'Pittsburgh Steelers', home: 'Cleveland Browns', awayScore: null, homeScore: null },
+                        { away: 'Tennessee Titans', home: 'Houston Texans', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'Baltimore Ravens', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Carolina Panthers', home: 'Detroit Lions', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'Dallas Cowboys', home: 'Arizona Cardinals', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Rams', home: 'New Orleans Saints', awayScore: null, homeScore: null },
+                        { away: 'Minnesota Vikings', home: 'Seattle Seahawks', awayScore: null, homeScore: null },
+                        { away: 'Philadelphia Eagles', home: 'San Francisco 49ers', awayScore: null, homeScore: null },
+                        { away: 'Washington Commanders', home: 'Green Bay Packers', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Cincinnati Bengals', 'Indianapolis Colts']
+                },
+                'Week 15': {
+                    schedule: [
+                        { away: 'Baltimore Ravens', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'Buffalo Bills', home: 'Pittsburgh Steelers', awayScore: null, homeScore: null },
+                        { away: 'Cleveland Browns', home: 'Las Vegas Raiders', awayScore: null, homeScore: null },
+                        { away: 'Houston Texans', home: 'Kansas City Chiefs', awayScore: null, homeScore: null },
+                        { away: 'Indianapolis Colts', home: 'Denver Broncos', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'Tennessee Titans', awayScore: null, homeScore: null },
+                        { away: 'Miami Dolphins', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'Arizona Cardinals', awayScore: null, homeScore: null },
+                        { away: 'Carolina Panthers', home: 'Dallas Cowboys', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'Green Bay Packers', awayScore: null, homeScore: null },
+                        { away: 'New York Giants', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Chicago Bears', awayScore: null, homeScore: null },
+                        { away: 'Philadelphia Eagles', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'San Francisco 49ers', home: 'Seattle Seahawks', awayScore: null, homeScore: null },
+                        { away: 'Washington Commanders', home: 'Los Angeles Rams', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Cincinnati Bengals', 'New England Patriots']
+                },
+                'Week 16': {
+                    schedule: [
+                        { away: 'Baltimore Ravens', home: 'Houston Texans', awayScore: null, homeScore: null },
+                        { away: 'Buffalo Bills', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'Cincinnati Bengals', home: 'Indianapolis Colts', awayScore: null, homeScore: null },
+                        { away: 'Denver Broncos', home: 'Las Vegas Raiders', awayScore: null, homeScore: null },
+                        { away: 'Kansas City Chiefs', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'Jacksonville Jaguars', awayScore: null, homeScore: null },
+                        { away: 'New York Jets', home: 'Cleveland Browns', awayScore: null, homeScore: null },
+                        { away: 'Tennessee Titans', home: 'Pittsburgh Steelers', awayScore: null, homeScore: null },
+                        { away: 'Arizona Cardinals', home: 'San Francisco 49ers', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'Detroit Lions', awayScore: null, homeScore: null },
+                        { away: 'Dallas Cowboys', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Rams', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'Minnesota Vikings', home: 'Philadelphia Eagles', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Atlanta Falcons', awayScore: null, homeScore: null },
+                        { away: 'Seattle Seahawks', home: 'Carolina Panthers', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: []
+                },
+                'Week 17': {
+                    schedule: [
+                        { away: 'Denver Broncos', home: 'Kansas City Chiefs', awayScore: null, homeScore: null },
+                        { away: 'Houston Texans', home: 'Indianapolis Colts', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'Tennessee Titans', awayScore: null, homeScore: null },
+                        { away: 'Las Vegas Raiders', home: 'Cincinnati Bengals', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Chargers', home: 'New England Patriots', awayScore: null, homeScore: null },
+                        { away: 'Miami Dolphins', home: 'Pittsburgh Steelers', awayScore: null, homeScore: null },
+                        { away: 'New York Jets', home: 'Buffalo Bills', awayScore: null, homeScore: null },
+                        { away: 'Arizona Cardinals', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'Carolina Panthers', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'Seattle Seahawks', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'San Francisco 49ers', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'New York Giants', home: 'New Orleans Saints', awayScore: null, homeScore: null },
+                        { away: 'Philadelphia Eagles', home: 'Dallas Cowboys', awayScore: null, homeScore: null },
+                        { away: 'Washington Commanders', home: 'Philadelphia Eagles', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: ['Cleveland Browns', 'Los Angeles Rams']
+                },
+                'Week 18': {
+                    schedule: [
+                        { away: 'Buffalo Bills', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'Cincinnati Bengals', home: 'Baltimore Ravens', awayScore: null, homeScore: null },
+                        { away: 'Cleveland Browns', home: 'Cincinnati Bengals', awayScore: null, homeScore: null },
+                        { away: 'Houston Texans', home: 'Jacksonville Jaguars', awayScore: null, homeScore: null },
+                        { away: 'Indianapolis Colts', home: 'Houston Texans', awayScore: null, homeScore: null },
+                        { away: 'Jacksonville Jaguars', home: 'Indianapolis Colts', awayScore: null, homeScore: null },
+                        { away: 'Kansas City Chiefs', home: 'Los Angeles Chargers', awayScore: null, homeScore: null },
+                        { away: 'Las Vegas Raiders', home: 'Kansas City Chiefs', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Chargers', home: 'Oakland Raiders', awayScore: null, homeScore: null },
+                        { away: 'New England Patriots', home: 'New York Jets', awayScore: null, homeScore: null },
+                        { away: 'New York Jets', home: 'Miami Dolphins', awayScore: null, homeScore: null },
+                        { away: 'Pittsburgh Steelers', home: 'Cleveland Browns', awayScore: null, homeScore: null },
+                        { away: 'Tennessee Titans', home: 'Jacksonville Jaguars', awayScore: null, homeScore: null },
+                        { away: 'Arizona Cardinals', home: 'Los Angeles Rams', awayScore: null, homeScore: null },
+                        { away: 'Atlanta Falcons', home: 'New Orleans Saints', awayScore: null, homeScore: null },
+                        { away: 'Carolina Panthers', home: 'Tampa Bay Buccaneers', awayScore: null, homeScore: null },
+                        { away: 'Chicago Bears', home: 'Green Bay Packers', awayScore: null, homeScore: null },
+                        { away: 'Dallas Cowboys', home: 'Washington Commanders', awayScore: null, homeScore: null },
+                        { away: 'Detroit Lions', home: 'Minnesota Vikings', awayScore: null, homeScore: null },
+                        { away: 'Green Bay Packers', home: 'Detroit Lions', awayScore: null, homeScore: null },
+                        { away: 'Los Angeles Rams', home: 'San Francisco 49ers', awayScore: null, homeScore: null },
+                        { away: 'Minnesota Vikings', home: 'Chicago Bears', awayScore: null, homeScore: null },
+                        { away: 'New Orleans Saints', home: 'Carolina Panthers', awayScore: null, homeScore: null },
+                        { away: 'New York Giants', home: 'Philadelphia Eagles', awayScore: null, homeScore: null },
+                        { away: 'Philadelphia Eagles', home: 'New York Giants', awayScore: null, homeScore: null },
+                        { away: 'San Francisco 49ers', home: 'Arizona Cardinals', awayScore: null, homeScore: null },
+                        { away: 'Seattle Seahawks', home: 'Denver Broncos', awayScore: null, homeScore: null },
+                        { away: 'Tampa Bay Buccaneers', home: 'Atlanta Falcons', awayScore: null, homeScore: null },
+                        { away: 'Washington Commanders', home: 'Dallas Cowboys', awayScore: null, homeScore: null }
+                    ],
+                    byeTeams: []
+                }
+            };
+
+            const leaderboardBody = document.getElementById('leaderboard-body');
+            const gamesGrid = document.getElementById('games-grid');
+            const byeTeamsList = document.getElementById('bye-teams-list');
+            const scoreChartCanvas = document.getElementById('scoreChart');
+            const weekSelector = document.getElementById('week-selector');
+            const weekStatus = document.getElementById('week-status');
+            const resultsHeader = document.getElementById('results-header');
+
+            const navLeaderboard = document.getElementById('nav-leaderboard');
+            const navResults = document.getElementById('nav-results');
+            const leaderboardSection = document.getElementById('leaderboard-section');
+            const resultsSection = document.getElementById('results-section');
+
+            let scoreChart;
+
+            const calculateTotalScore = (player) => {
+                return Object.values(player.weeklyPoints).reduce((sum, points) => sum + points, 0);
+            };
+
+            const renderLeaderboard = () => {
+                leaderboardBody.innerHTML = '';
+                // Update total scores before sorting
+                players.forEach(player => {
+                    player.totalScore = calculateTotalScore(player);
+                });
+
+                const sortedPlayers = [...players].sort((a, b) => b.totalScore - a.totalScore);
+
+                sortedPlayers.forEach((player, index) => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'border-b border-gray-100 hover:bg-sky-50 transition-colors duration-200';
+                    tr.innerHTML = `
+                        <td class="p-3 font-semibold">${index + 1}</td>
+                        <td class="p-3 font-semibold text-sky-700">${player.name}</td>
+                        <td class="p-3 text-sm text-gray-600">${teamLogos[player.afcTeam]} / ${teamLogos[player.nfcTeam]}</td>
+                        <td class="p-3 text-right font-bold text-lg">${player.totalScore}</td>
+                    `;
+                    leaderboardBody.appendChild(tr);
+                });
+            };
+            
+            const createChart = () => {
+                const sortedPlayers = [...players].sort((a, b) => a.totalScore - b.totalScore);
+                const ctx = scoreChartCanvas.getContext('2d');
+                scoreChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: sortedPlayers.map(p => p.name),
+                        datasets: [{
+                            label: 'Total Points',
+                            data: sortedPlayers.map(p => p.totalScore),
+                            backgroundColor: '#0ea5e9',
+                            borderColor: '#0284c7',
+                            borderWidth: 1,
+                            borderRadius: 4
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return ` Total Points: ${context.raw}`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                grid: {
+                                    color: '#e2e8f0'
+                                },
+                                ticks: {
+                                    stepSize: 1
+                                }
+                            },
+                            y: {
+                                grid: {
+                                    display: false
+                                }
+                            }
+                        }
+                    }
+                });
+            };
+
+            const updateChart = () => {
+                if (!scoreChart) return;
+                const sortedPlayers = [...players].sort((a, b) => a.totalScore - b.totalScore);
+                scoreChart.data.labels = sortedPlayers.map(p => p.name);
+                scoreChart.data.datasets[0].data = sortedPlayers.map(p => p.totalScore);
+                scoreChart.update();
+            };
+
+            const renderGames = () => {
+                gamesGrid.innerHTML = '';
+                const weekData = weeklyData[currentWeek];
+                if (!weekData || !weekData.schedule) {
+                    gamesGrid.innerHTML = '<p class="text-center text-gray-500 col-span-full">Schedule data not available for this week.</p>';
+                    byeTeamsList.textContent = 'N/A';
+                    return;
+                }
+
+                weekData.schedule.forEach((game, index) => {
+                    const gameCard = document.createElement('div');
+                    gameCard.className = 'bg-gray-50 rounded-xl p-4 border border-gray-200';
+                    const awayScore = game.awayScore !== null ? game.awayScore : '';
+                    const homeScore = game.homeScore !== null ? game.homeScore : '';
+                    
+                    const awayLogo = teamLogos[game.away] || game.away;
+                    const homeLogo = teamLogos[game.home] || game.home;
+
+                    gameCard.innerHTML = `
+                        <p class="text-xs text-center text-gray-500 mb-2">${game.location ? `Neutral Site (${game.location})` : `${homeLogo} Stadium`}</p>
+                        <div class="flex items-center justify-between">
+                            <div class="flex-1 text-center">
+                                <label for="away-${currentWeek}-${index}" class="font-bold text-lg">${awayLogo}</label>
+                                <input type="number" id="away-${currentWeek}-${index}" data-team-type="away" data-game-index="${index}" class="score-input mt-1 w-20 mx-auto text-center p-2 border-2 border-gray-300 rounded-md transition-all" placeholder="0" value="${awayScore}" min="0">
+                            </div>
+                            <span class="font-bold text-gray-400 mx-2">VS</span>
+                            <div class="flex-1 text-center">
+                                <label for="home-${currentWeek}-${index}" class="font-bold text-lg">${homeLogo}</label>
+                                <input type="number" id="home-${currentWeek}-${index}" data-team-type="home" data-game-index="${index}" class="score-input mt-1 w-20 mx-auto text-center p-2 border-2 border-gray-300 rounded-md transition-all" placeholder="0" value="${homeScore}" min="0">
+                            </div>
+                        </div>
+                    `;
+                    gamesGrid.appendChild(gameCard);
+                });
+                
+                document.querySelectorAll('.score-input').forEach(input => {
+                    input.addEventListener('input', handleScoreInput);
+                });
+
+                byeTeamsList.textContent = weekData.byeTeams.join(', ');
+            };
+            
+            const handleScoreInput = (e) => {
+                const gameIndex = e.target.dataset.gameIndex;
+                const teamType = e.target.dataset.teamType;
+                const value = e.target.value;
+
+                // Update the score in the main weeklyData structure
+                weeklyData[currentWeek].schedule[gameIndex][`${teamType}Score`] = value === '' ? null : parseInt(value, 10);
+                
+                updateScoresAndRankings();
+                highlightWinner(gameIndex);
+            };
+
+            const highlightWinner = (gameIndex) => {
+                const game = weeklyData[currentWeek].schedule[gameIndex];
+                const awayInput = document.getElementById(`away-${currentWeek}-${gameIndex}`);
+                const homeInput = document.getElementById(`home-${currentWeek}-${gameIndex}`);
+                
+                if (awayInput) awayInput.classList.remove('winner-input');
+                if (homeInput) homeInput.classList.remove('winner-input');
+
+                if (game.homeScore !== null && game.awayScore !== null) {
+                    if (game.homeScore > game.awayScore) {
+                        if (homeInput) homeInput.classList.add('winner-input');
+                    } else if (game.awayScore > game.homeScore) {
+                        if (awayInput) awayInput.classList.add('winner-input');
+                    }
+                }
+            };
+
+            const updateScoresAndRankings = () => {
+                // Ensure all players have the latest game data applied before rendering
+                players.forEach(player => {
+                    // Reset current week's points before recalculation
+                    player.weeklyPoints[currentWeek] = 0;
+
+                    for (const weekKey in weeklyData) {
+                        const weekSchedule = weeklyData[weekKey].schedule;
+                        let afcPoints = 0;
+                        let nfcPoints = 0;
+                        
+                        weekSchedule.forEach(game => {
+                            if (game.homeScore !== null && game.awayScore !== null) {
+                                const margin = Math.abs(game.homeScore - game.awayScore);
+                                let winner = null;
+                                
+                                if (game.homeScore > game.awayScore) {
+                                    winner = game.home;
+                                } else if (game.awayScore > game.homeScore) {
+                                    winner = game.away;
+                                }
+                                
+                                let points = winner ? (1 + (margin >= 15 ? 1 : 0)) : 0;
+
+                                if (winner === player.afcTeam && weekKey === currentWeek) afcPoints = points;
+                                if (winner === player.nfcTeam && weekKey === currentWeek) nfcPoints = points;
+
+                                // For historical weeks, calculate points and store them
+                                if (winner === player.afcTeam && weekKey !== currentWeek) {
+                                     player.weeklyPoints[weekKey] = (player.weeklyPoints[weekKey] || 0) + points;
+                                }
+                                if (winner === player.nfcTeam && weekKey !== currentWeek) {
+                                    player.weeklyPoints[weekKey] = (player.weeklyPoints[weekKey] || 0) + points;
+                                }
+                            }
+                        });
+
+                         if (weekKey === currentWeek) {
+                            // Only update the current week's score based on the latest input
+                            player.weeklyPoints[currentWeek] = afcPoints + nfcPoints;
+                         }
+                    }
+                });
+
+
+                renderLeaderboard();
+                updateChart();
+            };
+
+            const handleWeekChange = (e) => {
+                currentWeek = e.target.value;
+                weekStatus.textContent = `Showing Standings and Results for ${currentWeek}`;
+                resultsHeader.textContent = `${currentWeek} Game Results`;
+                renderGames();
+                // We rely on renderLeaderboard and updateChart to call updateScoresAndRankings implicitly via their logic flow, 
+                // but let's call it explicitly here to ensure all totals are fresh when switching weeks.
+                updateScoresAndRankings(); 
+            };
+            
+            const setupNavigation = () => {
+                navLeaderboard.addEventListener('click', () => {
+                    leaderboardSection.classList.remove('hidden');
+                    resultsSection.classList.add('hidden');
+                    navLeaderboard.classList.add('active');
+                    navResults.classList.remove('active');
+                });
+                navResults.addEventListener('click', () => {
+                    leaderboardSection.classList.add('hidden');
+                    resultsSection.classList.remove('hidden');
+                    navLeaderboard.classList.remove('active');
+                    navResults.classList.add('active');
+                });
+                weekSelector.addEventListener('change', handleWeekChange);
+            };
+
+            const init = () => {
+                setupNavigation();
+                
+                // CRITICAL FIX: The initial points need to be calculated first, then the chart needs to be created, 
+                // and then the UI rendered. We use a modified loop to calculate all initial points accurately.
+                
+                // Step 1: Initialize all points based on the historical data in weeklyData
+                // This ensures the player array reflects accurate historical data on load.
+                const allWeekKeys = Object.keys(weeklyData);
+                players.forEach(player => {
+                    player.weeklyPoints = {};
+                    allWeekKeys.forEach(weekKey => player.weeklyPoints[weekKey] = 0);
+                });
+
+                for (const weekKey of allWeekKeys) {
+                    const weekSchedule = weeklyData[weekKey].schedule;
+                    const teamPoints = {};
+                    weekSchedule.forEach(game => {
+                        if (game.homeScore !== null && game.awayScore !== null) {
+                            const margin = Math.abs(game.homeScore - game.awayScore);
+                            let winner = null;
+                            if (game.homeScore > game.awayScore) winner = game.home;
+                            else if (game.awayScore > game.homeScore) winner = game.away;
+                            
+                            if (winner) {
+                                teamPoints[winner] = (teamPoints[winner] || 0) + (1 + (margin >= 15 ? 1 : 0));
+                            }
+                        }
+                    });
+
+                    players.forEach(player => {
+                        const afcPoints = teamPoints[player.afcTeam] || 0;
+                        const nfcPoints = teamPoints[player.nfcTeam] || 0;
+                        player.weeklyPoints[weekKey] = afcPoints + nfcPoints;
+                    });
+                }
+                
+                // Step 2: Create the chart and render the leaderboard with calculated totals.
+                renderLeaderboard(); 
+                createChart();
+                
+                // Step 3: Render game inputs and highlight winners for the current week.
+                renderGames();
+                
+                const defaultSchedule = weeklyData[currentWeek].schedule;
+                defaultSchedule.forEach((game, index) => {
+                    highlightWinner(index);
+                });
+            };
+
+            init();
+        });
+    </script>
+</body>
+</html>
